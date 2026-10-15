@@ -2,6 +2,7 @@ package handler
 
 import (
 	"chat-service/internal/service"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -67,7 +68,7 @@ func (h *ChatHandler) StreamChat(c *gin.Context) {
 			"type":    "error",
 			"message": err.Error(),
 		})
-		fmt.Fprintf(c.Writer, "event: error\\ndata: %s\\n\\n", errPayload)
+		fmt.Fprintf(c.Writer, "event: error\ndata: %s\n\n", errPayload)
 		flusher.Flush()
 		return
 	}

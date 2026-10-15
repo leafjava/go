@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"chat-service/internal/handler"
+	"chat-service/internal/errcode"
 )
 
 type ChatService struct {
@@ -39,7 +39,7 @@ func (s *ChatService) StreamChat(
 		if errors.Is(err, context.Canceled) {
 			return resp, nil
 		}
-		return nil, handler.NewBizError(handler.CodeUpstreamFailed, "上游模型调用失败", err)
+		return nil, errcode.New(errcode.CodeUpstreamFailed, "上游模型调用失败", err)
 	}
 	return resp, nil
 }

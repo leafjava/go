@@ -21,6 +21,12 @@ type ChatRequest struct {
 	Stream      bool      `json:"stream,omitempty"`
 }
 
+type Usage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	TotalTokens      int `json:"total_tokens"`
+}
+
 type ChatResponse struct {
 	Content string
 	Usage   Usage
@@ -28,14 +34,11 @@ type ChatResponse struct {
 
 type LLMClient interface {
 	Chat(ctx context.Context, req ChatRequest) (*ChatResponse, error)
-
 	Stream(ctx context.Context, req ChatRequest, onChunk func(chunk string) error) (*ChatResponse, error)
 }
 
 func NewLLMClient(cfg *config.Config) LLMClient {
-	if cfg.LLM.MockMode {
-		return NewMockClient(cfg.LLM)
-	}
+	// TODO: 接 Day 3 的真实客户端后，按 cfg.LLM.MockMode 切换
 	return NewMockClient(cfg.LLM)
 }
 
@@ -43,38 +46,43 @@ type mockClient struct {
 	cfg config.LLMConfig
 }
 
+func NewMockClient(cfg config.LLMConfig) LLMClient {
+	return &mockClient{cfg: cfg}
+}
+
 func (m *mockClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse, error) {
 	fullText, err := m.simulateStream(ctx, req, nil)
 	if err != nil {
 		return nil, err
 	}
+	prompt := estimateTextTokens(joinMessages(req.Messages))
+	completion := estimateTextTokens(fullText)
 	return &ChatResponse{
 		Content: fullText,
 		Usage: Usage{
-			PromptTokens:     estimateTextTokens(joinMessages(req.Messages)),
-			CompletionTokens: estimateTextTokens(fullText),
-			TotalTokens:      estimateTextTokens(fullText) * 2,
+			PromptTokens:     prompt,
+			CompletionTokens: completion,
+			TotalTokens:      prompt + completion,
 		},
 	}, nil
 }
 
-func (m *mockClient) Stream(ctx context.Context,req ChatRequest,onChunk func(chunk string)
-error) (*ChatResponse,error){
-	fullText,err := m.simulateStream(ctx,req,onChunk)
+func (m *mockClient) Stream(ctx context.Context, req ChatRequest, onChunk func(chunk string) error) (*ChatResponse, error) {
+	fullText, err := m.simulateStream(ctx, req, onChunk)
 	if err != nil {
 		return nil, err
 	}
 	return &ChatResponse{
 		Content: fullText,
 		Usage: Usage{
-			PromptTokens:100,
-			CompletionTokens:50,
-			TotalTokens:150
-		}
+			PromptTokens:     100,
+			CompletionTokens: 50,
+			TotalTokens:      150,
+		},
 	}, nil
 }
 
-func (m *mockClient) simulateStream(ctx context.Context,req ChatRequest,onChunk func(string) error) (string, error){
+func (m *mockClient) simulateStream(ctx context.Context, req ChatRequest, onChunk func(string) error) (string, error) {
 	reply := m.fakeAnswer(req)
 	var sb strings.Builder
 
@@ -82,14 +90,14 @@ func (m *mockClient) simulateStream(ctx context.Context,req ChatRequest,onChunk 
 	for _, r := range runes {
 		select {
 		case <-ctx.Done():
-			return sb.String(),ctx.Err()
+			return sb.String(), ctx.Err()
 		case <-time.After(m.cfg.StreamChunk):
 		}
 
 		sb.WriteRune(r)
 		if onChunk != nil {
-			if err := onChunk(string(r));err != nil{
-				return sb.String(),err
+			if err := onChunk(string(r)); err != nil {
+				return sb.String(), err
 			}
 		}
 	}
@@ -108,11 +116,11 @@ func (m *mockClient) fakeAnswer(req ChatRequest) string {
 		"「%s」——好的，已收到。当前在 mock 模式，正式上线前请切换 LLM_MOCK_MODE=false。",
 	}
 	idx := len(last) % len(templates)
-	return fmt.Sprint(templates[idx],truncate(last,50))
+	return fmt.Sprintf(templates[idx], truncate(last, 50))
 }
 
 func lastUserMessage(msgs []Message) string {
-	for i := len(msgs) -1; i>=0;i-- {
+	for i := len(msgs) - 1; i >= 0; i-- {
 		if msgs[i].Role == "user" {
 			return msgs[i].Content
 		}
@@ -131,7 +139,7 @@ func joinMessages(msgs []Message) string {
 	return sb.String()
 }
 
-func truncates(s string,n int) string {
+func truncate(s string, n int) string {
 	runes := []rune(s)
 	if len(runes) <= n {
 		return s
@@ -140,10 +148,8 @@ func truncates(s string,n int) string {
 }
 
 func estimateTextTokens(s string) int {
-	if s== "" {
+	if s == "" {
 		return 0
 	}
 	return len([]rune(s)) * 2 / 3
 }
-
-

@@ -82,8 +82,8 @@ func getFloat(key string, def float64) float64 {
 
 func getBool(key string, def bool) bool {
 	if v := os.Getenv(key); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			return f
+		if b, err := strconv.ParseBool(v); err == nil {
+			return b
 		}
 	}
 	return def

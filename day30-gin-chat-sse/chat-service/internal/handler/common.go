@@ -4,59 +4,44 @@ import (
 	"errors"
 	"net/http"
 
+	"chat-service/internal/errcode"
+
 	"github.com/gin-gonic/gin"
 )
 
-type ErrCode int
+type ErrCode = errcode.Code
 
 const (
-	CodeSuccess        ErrCode = 0
-	CodeBadRequest     ErrCode = 40000
-	CodeUnauthorized   ErrCode = 40100
-	CodeInternal       ErrCode = 50000
-	CodeUpstreamFailed ErrCode = 50200
-	CodeRateLimited    ErrCode = 42900
+	CodeSuccess        = errcode.CodeSuccess
+	CodeBadRequest     = errcode.CodeBadRequest
+	CodeUnauthorized   = errcode.CodeUnauthorized
+	CodeInternal       = errcode.CodeInternal
+	CodeUpstreamFailed = errcode.CodeUpstreamFailed
+	CodeRateLimited    = errcode.CodeRateLimited
 )
 
-type BusinessError struct {
-	Code    ErrCode
-	Message string
-	Err     error
-}
-
-func (e *BusinessError) Error() string {
-	if e.Err != nil {
-		return e.Message + ": " + e.Err.Error()
-	}
-	return e.Message
-}
-
-func (e *BusinessError) Unwrap() error { return e.Err }
+type BusinessError = errcode.BusinessError
 
 func NewBizError(code ErrCode, msg string, err error) *BusinessError {
-	return &BusinessError{
-		Code:    code,
-		Message: msg,
-		Err:     err,
-	}
+	return errcode.New(code, msg, err)
 }
 
 func BadRequest(msg string) *BusinessError {
-	return NewBizError(CodeBadRequest, msg, nil)
+	return errcode.BadRequest(msg)
 }
 
 func Unauthorized(msg string) *BusinessError {
-	return NewBizError(CodeUnauthorized, msg, nil)
+	return errcode.Unauthorized(msg)
 }
 
 func Internal(err error) *BusinessError {
-	return NewBizError(CodeInternal, "服务暂时不可用", err)
+	return errcode.Internal(err)
 }
 
 type Response struct {
 	Code    ErrCode `json:"code"`
 	Message string  `json:"message"`
-	Data    any     `json:data,omitempty`
+	Data    any     `json:"data,omitempty"`
 	TraceID string  `json:"trace_id,omitempty"`
 }
 

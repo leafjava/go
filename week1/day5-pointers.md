@@ -133,6 +133,302 @@ func deposit(w *Wallet, amount float64) {
 }
 ```
 
+### 2.3 指针符号速查：`&` 和 `*` 的配对（前端转 Go 必看）
+
+> 如果你看到 `depositPointer(&wallet, 50.0)` 和 `func depositPointer(w *Wallet, ...)` 里的 `&` 和 `*` 不知道什么意思，这一节给你讲透。
+
+#### 先把 `&` 和 `*` 的两种含义列出来
+
+| 符号 | 在变量前 | 在类型前 |
+|------|---------|---------|
+| `&` | **取地址**（拿到变量的"门牌号"） | ❌ 不能用在类型前 |
+| `*` | **解引用**（通过门牌号找到人） | **声明指针类型**（这是个"装门牌号"的盒子） |
+
+#### 你的代码里这两个符号是怎么配合的
+
+```go
+wallet := Wallet{Balance: 100.0}        // wallet 是变量（一个真实的盒子）
+
+depositPointer(&wallet, 50.0)            // 调用：&wallet → 拿地址
+
+func depositPointer(w *Wallet, amount float64) {  // 声明：w *Wallet → w 装的是地址
+    w.balance += amount                  // w 已经是地址，直接用 w.balance 改数据
+}
+```
+
+**关键：`&wallet` 和 `w *Wallet` 是配对出现的：**
+
+```
+&wallet       →  把 wallet 的地址拿出来（变量 → 地址）
+w *Wallet     →  w 装的是地址（声明参数类型）
+```
+
+#### 用"快递地址"比喻
+
+```go
+wallet := Wallet{Balance: 100.0}  // wallet 是你家，里面住着 100 元
+
+// &wallet：抄下你家的地址（"广州市天河区xx路1号"）
+addr := &wallet
+
+// w *Wallet：把地址写在快递单上
+// 快递员看地址就能找到你家
+func depositPointer(w *Wallet, amount float64) {
+    w.balance += amount  // 快递员按地址找到你家，往里加 50 元
+}
+```
+
+**`&wallet` = 抄地址**
+**`w *Wallet` = 快递员拿着地址**
+
+#### 跟 JS 对比（前端友好版）
+
+```javascript
+// JavaScript：对象默认就是"引用传递"
+const wallet = { balance: 100 }
+
+function deposit(w, amount) {
+    w.balance += amount  // 改的是原对象
+}
+
+deposit(wallet, 50)
+console.log(wallet.balance)  // 150
+```
+
+```go
+// Go：默认是"值传递"（复制一份）
+wallet := Wallet{Balance: 100}
+
+// ❌ 不用指针：传的是"复印件"
+func depositValue(w Wallet, amount float64) {
+    w.Balance += amount  // 改的是复印件，原件不变
+}
+depositValue(wallet, 50)
+fmt.Println(wallet.Balance)  // 还是 100，没改到原件
+
+// ✅ 用指针：传的是"地址"，能改原件
+func depositPointer(w *Wallet, amount float64) {
+    w.Balance += amount  // 通过地址改原件
+}
+depositPointer(&wallet, 50)
+fmt.Println(wallet.Balance)  // 150，改到了
+```
+
+**Go 比 JS 严格：JS 默认就传引用，Go 必须显式写 `&` 和 `*` 才能"像 JS 一样"。**
+
+#### 把那 4 行代码逐步拆解
+
+```go
+wallet := Wallet{Balance: 100.0}
+//  ↑ wallet 是个变量，装着 {Balance: 100}
+//  ↑ 在内存里有个地址，比如 0xc0000123
+```
+
+```go
+depositPointer(&wallet, 50.0)
+//              ↑
+//              &wallet 拿到 wallet 的地址 = 0xc0000123
+//              把这个地址传给函数
+```
+
+```go
+func depositPointer(w *Wallet, amount float64) {
+//               ↑
+//               w 是个变量，类型是 *Wallet（指针类型）
+//               w 里装的是地址 = 0xc0000123
+//               *Wallet = "这是装 Wallet 地址的盒子"
+    w.balance += amount
+//    ↑
+//    w 是个地址（0xc0000123），Go 自动"按图索骥"找到原 wallet
+//    然后改它的 Balance 字段
+}
+```
+
+#### 完整流程图
+
+```
+内存里的状态：
+
+wallet 变量 (地址 0xc0000123)
+┌──────────────────┐
+│ Balance: 100     │  ← 原始数据
+└──────────────────┘
+
+&wallet
+   ↓
+拿到地址 0xc0000123
+
+
+depositPointer(&wallet, 50.0)  →  w = 0xc0000123
+
+
+func depositPointer(w *Wallet, ...) {
+    w.balance += amount
+    ↑       ↑
+    │       └── amount = 50
+    │
+    └── w 是地址，自动找原数据 → 找到 wallet → 改它的 Balance
+}
+
+改完后：
+wallet 变量 (地址 0xc0000123)
+┌──────────────────┐
+│ Balance: 150     │  ← 改了！
+└──────────────────┘
+```
+
+#### 常见困惑：`&` 放哪、`*` 放哪？
+
+| 场景 | 写法 | 你在哪一侧 |
+|------|------|----------|
+| 调用函数时 | `depositPointer(&wallet, 50.0)` | 调用方写 `&` |
+| 函数声明参数 | `func depositPointer(w *Wallet, ...)` | 被调用方写 `*` |
+| 函数内改字段 | `w.balance += amount` | 直接用 `w`，不用加 `*` |
+| 赋值给指针变量 | `p := &wallet` | 右边写 `&` |
+| 声明指针变量 | `var p *Wallet` | 左边写 `*` |
+| 解引用取值 | `*p` | 变量前写 `*` |
+
+**记不住就记一句：调用方写 `&`，被调用方写 `*`，成对出现。**
+
+#### 一句话总结
+
+| 写法 | 含义 | 你是谁 |
+|------|------|--------|
+| `&wallet` | **取地址**（抄门牌号） | 调用方：把地址交出去 |
+| `w *Wallet` | **声明指针类型**（盒子装的是地址） | 被调用方：拿到地址 |
+| `w.balance` | **自动解引用**（按地址找数据） | Go 帮你做的事 |
+
+**对照 JS 一句话总结：JS 默认传引用，Go 必须显式写 `&` 和 `*` 才能"像 JS 一样"修改原数据。**
+
+### 2.4 什么时候必须用 `&`？（判断流程）
+
+> 看完 `&` 和 `*` 的语法后，最常见的疑问是："我能不能直接 `&wallet.Balance += 50`？"
+> 这一节给你一个清晰的判断流程。
+
+#### 核心原则
+
+> **能直接访问变量 → 直接改，根本不用 `&`**
+> **够不到原变量（跨函数）→ 才必须用 `&`**
+
+#### 用代码演示三种场景
+
+##### 场景 1：你能直接访问 wallet（最常见）
+
+```go
+wallet := Wallet{Balance: 100}
+
+// ✅ 直接改，最简单
+wallet.Balance += 50
+fmt.Println(wallet.Balance)  // 150
+```
+
+**为什么不用 `&`？** 你就在 wallet 所在的作用域里，根本不需要绕一圈。
+
+##### 场景 2：跨函数改数据（必须用 `&`）
+
+```go
+wallet := Wallet{Balance: 100}
+
+// ✅ 跨函数时必须用 &，把地址交出去
+deposit(&wallet, 50)
+fmt.Println(wallet.Balance)  // 150
+
+func deposit(w *Wallet, amount float64) {
+    w.Balance += amount  // 函数里通过 w 改原数据
+}
+```
+
+**为什么要用 `&`？** 因为函数里面够不到 main 里的 wallet，只能通过地址间接访问。
+
+##### 场景 3：`&wallet.Balance` 能写吗？（多此一举）
+
+```go
+wallet := Wallet{Balance: 100}
+
+// 这两个写法在 Go 里都是合法的（语法上）
+addr := &wallet           // 整个 wallet 的地址（类型 *Wallet）
+fieldAddr := &wallet.Balance  // Balance 字段的地址（类型 *float64）
+
+// 但你**永远不需要这样写**：
+
+// ❌ 方案 2：先取字段地址，再解引用改（多此一举）
+fieldAddr := &wallet.Balance
+*fieldAddr += 50
+
+// ✅ 方案 1：直接改（推荐）
+wallet.Balance += 50
+```
+
+**为什么不写 `&wallet.Balance += 50`？**
+
+```go
+// ❌ 语法错误：&wallet.Balance 不能直接 +=
+&wallet.Balance += 50  // cannot take the address of wallet.Balance
+```
+
+即使语法允许，**也**不需要**这样写**——因为你就在 wallet 所在的作用域里，直接改就完事了。
+
+#### 完整判断流程
+
+```
+你想"改原数据的某个字段"？
+│
+├─ 你能直接访问变量吗？（在同一个函数内）
+│  │
+│  ├─ ✅ 能（最常见）
+│  │  └─ 直接改：wallet.Balance += 50
+│  │     完全不用 & 也不用 *
+│  │
+│  └─ ❌ 不能（在别的函数里）
+│     └─ 跨函数：deposit(&wallet, 50)
+│        函数里：w.Balance += amount（w 是 *Wallet）
+│
+└─ 想存个引用以后用？
+   └─ p := &wallet，以后 p.Balance += 50
+```
+
+#### 三种写法的对比
+
+| 场景 | 写法 | 难度 | 推荐度 |
+|------|------|------|--------|
+| 同一作用域 | `wallet.Balance += 50` | ⭐ | ⭐⭐⭐⭐⭐ |
+| 跨函数 | `f(&wallet)` + `w.Balance += 50` | ⭐⭐ | ⭐⭐⭐⭐ |
+| 存引用备用 | `p := &wallet` + `p.Balance += 50` | ⭐⭐ | ⭐⭐ |
+| 取字段地址 | `&wallet.Balance` + `*addr = 200` | ⭐⭐⭐ | ⭐（几乎用不到） |
+
+#### 一句话
+
+> **能直接 `wallet.Balance += 50`，就别折腾 `&` 了。**
+> **`&` 是给"够不到原变量"时（跨函数）用的。**
+> **`&wallet.Balance` 知道就行，永远用不到。**
+
+#### JS 类比加深理解
+
+```javascript
+// JavaScript：你随时能访问 wallet
+const wallet = { balance: 100 }
+wallet.balance += 50  // 直接改，最简单
+```
+
+```javascript
+// JavaScript：跨函数
+function deposit(w, amount) {
+    w.balance += amount  // JS 默认就是引用传，不用 &
+}
+deposit(wallet, 50)
+```
+
+```go
+// Go：跨函数必须显式 &
+deposit(&wallet, 50)
+
+func deposit(w *Wallet, amount float64) {
+    w.Balance += amount
+}
+```
+
+**JS 默认就是引用，Go 必须显式写 `&`——这是 Go 严格的地方，也是 Go 安全的地方（你自己能控制传不传引用）。**
+
 ## 3. Web3 实战：指针应用
 
 ### 钱包操作

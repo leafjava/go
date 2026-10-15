@@ -421,6 +421,370 @@ func main() {
 }
 ```
 
+### 3.3 接口深度拆解（前端转 Go 必看）
+
+> 如果你之前学过 Vue/TypeScript，对接口还有"为什么要写"的困惑，这一节给你讲透。
+
+#### 一句话理解
+
+> **接口 = "行为约定" / "调用规范"**。不关心"你是什么"，只关心"你能做什么"。
+
+就像 USB 接口：不管你插的是 U 盘、鼠标、键盘还是风扇，只要符合 USB 规格，电脑就能用。
+
+---
+
+#### 没接口会怎样？对比代码
+
+##### ❌ 不用接口的写法
+
+```go
+package main
+
+import "fmt"
+
+// 只支持 2 种支付方式
+func processPayment(pm string, amount float64) {
+    if pm == "eth" {
+        fmt.Printf("以太坊支付 %.2f ETH\n", amount)
+    } else if pm == "ton" {
+        fmt.Printf("TON 支付 %.2f TON\n", amount)
+    }
+    // 问题1：调用方要传字符串，容易拼错（"ETH" vs "eth"）
+    // 问题2：加 Solana 支付 → 改这个函数
+    // 问题3：加 10 种支付方式 → 这个函数会变得很长
+}
+
+func main() {
+    processPayment("eth", 1.5)   // ✅ OK
+    processPayment("ETH", 1.5)   // ❌ 拼错大小写，进了 else if 都不进，静默失败
+    processPayment("sol", 2.0)   // ❌ 不支持，但又不会报错
+}
+```
+
+##### ✅ 用接口的写法
+
+```go
+package main
+
+import "fmt"
+
+// 1. 接口：约定"能支付的东西必须有什么方法"
+type PaymentMethod interface {
+    Pay(amount float64) error
+    GetName() string
+}
+
+// 2. 业务函数：写一次，永远不改
+func processPayment(pm PaymentMethod, amount float64) {
+    fmt.Printf("支付方式: %s\n", pm.GetName())
+    if err := pm.Pay(amount); err != nil {
+        fmt.Println("支付失败:", err)
+    } else {
+        fmt.Println("支付成功!")
+    }
+    // 加任何新的支付方式都不用改这一段
+}
+```
+
+**对比两种写法的"加新功能时"改动量：**
+
+| 场景 | 不用接口 | 用接口 |
+|------|---------|--------|
+| 加 Solana 支付 | 改 `processPayment` 加 else if | 写一个 `SolanaPayment` 结构体 + 方法，**不动 processPayment** |
+| 改支付逻辑 | 改 `processPayment` | 改对应的 `XxxPayment.Pay` 方法 |
+| 单测 | 很难测（要传字符串） | 可以 mock 一个实现来测 |
+
+---
+
+#### `pm.Pay(amount)` 怎么知道调哪个？拆解 3 步
+
+你看到的是：
+```go
+pm.Pay(amount)  // 一行代码
+```
+
+**实际执行时分 3 步：**
+
+```go
+// 假设调用方这么写
+processPayment(&EthereumPayment{...}, 1.5)
+
+// 步骤 1：pm 这个变量实际指向什么？
+//   pm → 指向 EthereumPayment 这个结构体
+//
+// 步骤 2：编译器找 EthereumPayment 有没有 Pay 方法？
+//   有！找到 (e *EthereumPayment) Pay(...)
+//
+// 步骤 3：调用找到的方法
+//   执行 EthereumPayment.Pay(1.5)
+//   输出："使用以太坊支付 1.50 ETH"
+```
+
+**再换一种调用：**
+```go
+processPayment(&TONPayment{...}, 100.0)
+
+// 步骤 1：pm 实际指向 TONPayment
+// 步骤 2：找 TONPayment 的 Pay 方法 → (t *TONPayment) Pay(...)
+// 步骤 3：执行 TONPayment.Pay(100.0)
+//   输出："使用 TON 支付 100.00 TON"
+```
+
+**你写的 `pm.Pay(amount)` 是"同一个写法"，但实际执行的是"不同的代码"。这就是"多态"。**
+
+---
+
+#### 跟 Vue/TypeScript 的类比（前端友好版）
+
+##### TypeScript 版
+
+```typescript
+// 1. interface（跟 Go 的 interface 几乎一样）
+interface PaymentMethod {
+    pay(amount: number): Error | null
+    getName(): string
+}
+
+// 2. 实现：必须写 implements 关键字
+class EthereumPayment implements PaymentMethod {
+    pay(amount: number) {
+        console.log(`以太坊支付 ${amount} ETH`)
+        return null
+    }
+    getName() { return "Ethereum" }
+}
+
+class TONPayment implements PaymentMethod {
+    pay(amount: number) {
+        console.log(`TON 支付 ${amount} TON`)
+        return null
+    }
+    getName() { return "TON" }
+}
+
+// 3. 业务函数：写一次
+function processPayment(pm: PaymentMethod, amount: number) {
+    console.log("支付方式:", pm.getName())
+    pm.pay(amount)
+}
+```
+
+##### Go 版（对比着看）
+
+```go
+// 1. interface（语法不同，意思一样）
+type PaymentMethod interface {
+    Pay(amount float64) error
+    GetName() string
+}
+
+// 2. 实现：不用写 implements，只要方法对得上就算"实现"
+type EthereumPayment struct{ WalletAddress string }
+func (e *EthereumPayment) Pay(amount float64) error {
+    fmt.Printf("以太坊支付 %.2f ETH\n", amount)
+    return nil
+}
+func (e *EthereumPayment) GetName() string { return "Ethereum" }
+
+type TONPayment struct{ WalletAddress string }
+func (t *TONPayment) Pay(amount float64) error {
+    fmt.Printf("TON 支付 %.2f TON\n", amount)
+    return nil
+}
+func (t *TONPayment) GetName() string { return "TON" }
+
+// 3. 业务函数：写一次
+func processPayment(pm PaymentMethod, amount float64) {
+    fmt.Printf("支付方式: %s\n", pm.GetName())
+    pm.Pay(amount)
+}
+```
+
+**关键差异：**
+
+| 对比点 | TypeScript | Go |
+|--------|-----------|-----|
+| 实现关键字 | 必须写 `implements` | ❌ **不写 implements**，方法对得上就算 |
+| 类型检查 | 编译期强制 | 编译期强制（实现） |
+| 设计哲学 | 显式声明"我实现了" | 鸭子类型（"走起来像鸭子就是鸭子"） |
+
+**Go 哲学：更少的关键字，更多的约定。**
+
+---
+
+#### Vue 组件思维（更直观）
+
+你一定写过这种 Vue 代码：
+
+```vue
+<!-- 父组件：不关心子组件是什么，只关心 props 对得上 -->
+<template>
+    <PaymentProcessor :method="payMethod" :amount="100" />
+</template>
+```
+
+```vue
+<!-- 子组件 1：以太坊 -->
+<template><div>以太坊支付 {{ amount }}</div></template>
+<script>
+export default {
+    props: ['method', 'amount'],
+    name: 'EthereumPayment'
+}
+</script>
+
+<!-- 子组件 2：TON -->
+<template><div>TON 支付 {{ amount }}</div></template>
+<script>
+export default {
+    props: ['method', 'amount'],
+    name: 'TONPayment'
+}
+</script>
+```
+
+**父组件从来不问"这个子组件是 ETH 还是 TON"，只管传 props，子组件自己负责渲染。**
+
+Go 的接口就是这个"props 约定"：
+
+| Vue 概念 | Go 对应 |
+|---------|--------|
+| 子组件的 props | 接口的方法签名（`Pay(amount) error`） |
+| 子组件具体实现 | struct + 方法（`EthereumPayment`） |
+| 父组件 | 业务函数（`processPayment`） |
+
+---
+
+#### 真实项目里接口的 4 个典型应用
+
+##### 1. 多链钱包（你的 day30 项目）
+
+```go
+// 任何链的客户端都必须有这三个方法
+type ChainClient interface {
+    GetBalance(address string) (float64, error)
+    SendTransaction(from, to string, amount float64) (string, error)
+    GetBlockNumber() (int64, error)
+}
+
+// 以太坊客户端
+type EthereumClient struct{ NodeURL string }
+func (e *EthereumClient) GetBalance(addr string) (float64, error) {
+    // 调用以太坊 RPC
+    return 1.5, nil
+}
+
+// TON 客户端
+type TONClient struct{ NodeURL string }
+func (t *TONClient) GetBalance(addr string) (float64, error) {
+    // 调用 TON RPC
+    return 100.0, nil
+}
+
+// 业务代码：不管用哪条链，调用方式都一样
+func queryBalance(client ChainClient, addr string) {
+    bal, _ := client.GetBalance(addr)  // 自动适配 ETH/TON
+    fmt.Printf("余额: %.2f\n", bal)
+}
+```
+
+##### 2. 多支付方式
+
+```go
+type PaymentMethod interface { Pay(amount float64) error; GetName() string }
+// 实现：AlipayPayment, WechatPayment, USDTPayment, ETHPayment...
+```
+
+##### 3. 多缓存策略
+
+```go
+type Cache interface {
+    Get(key string) (string, error)
+    Set(key, value string, ttl time.Duration) error
+}
+// 实现：RedisCache, MemoryCache, MemcachedCache...
+```
+
+##### 4. 多日志实现
+
+```go
+type Logger interface {
+    Info(msg string, fields ...interface{})
+    Error(msg string, fields ...interface{})
+}
+// 实现：FileLogger, ConsoleLogger, RemoteLogger, AliyunLogger...
+```
+
+---
+
+#### 什么时候该写接口？决策树
+
+```
+你的代码要支持几种实现？
+│
+├─ 只有 1 种 → 不写接口，直接用 struct 即可
+│  例：你的项目就一个 MySQL，没必要写 Database 接口
+│
+└─ 2 种或更多 → 必须写接口
+   │
+   ├─ 业务函数要被多种实现复用 → 写接口
+   │  例：processPayment 适配 ETH/TON/Solana
+   │
+   ├─ 要写单元测试（mock）→ 写接口
+   │  例：测试时 mock 掉数据库，只测业务逻辑
+   │
+   └─ 多种实现可能切换 → 写接口
+      例：现在用 MySQL，以后可能换 PostgreSQL
+```
+
+**经验法则：**
+- 写业务代码时，**先不写接口**（YAGNI 原则：You Aren't Gonna Need It）
+- 当你写第二份类似实现时，**再回头抽象出接口**
+- 实际项目里，通常 70% 的接口是为了"单测 mock"，30% 是为了"多实现复用"
+
+---
+
+#### 用一张图总结
+
+```
+        ┌──────────────────────────────────────┐
+        │ type PaymentMethod interface {       │
+        │     Pay(amount float64) error         │  ← 接口
+        │     GetName() string                  │  （行为约定）
+        │ }                                    │
+        └──────────────────────────────────────┘
+                          ↑ 满足关系（自动判断）
+                          │ （不用写 implements）
+                ┌─────────┴─────────┐
+                │                   │
+        ┌───────┴────────┐  ┌───────┴────────┐
+        │EthereumPayment │  │ TONPayment     │  ← 实现
+        │  - Pay()       │  │  - Pay()       │  （具体怎么做）
+        │  - GetName()   │  │  - GetName()   │
+        └────────────────┘  └────────────────┘
+                          │
+                          ↓ 传入哪个就调哪个
+        ┌──────────────────────────────────────┐
+        │ processPayment(pm, amount) {         │  ← 业务函数
+        │   pm.Pay(amount)  ← 一个调用解决所有  │  （只关心做什么）
+        │ }                                    │
+        └──────────────────────────────────────┘
+```
+
+---
+
+#### 一句话总结
+
+| 你的疑问 | 答案 |
+|---------|------|
+| 写接口是必须的吗？ | ❌ 不是。只有 1 种实现时不用写。 |
+| 那为什么还要学？ | ✅ 真实项目要支持多链/多支付/多缓存。 |
+| `pm.Pay()` 怎么知道调哪个？ | 运行时看 pm 实际指向哪个对象，找对应的方法。 |
+| Go 为什么没有 `implements`？ | 鸭子类型设计哲学，更简洁。 |
+| 跟前端的 `interface` 一样吗？ | 几乎一样，只是 Go 不需要写 implements 关键字。 |
+
+**如果你还是觉得头晕：先跳过这一节，day4 重点掌握第 1、2 章（结构体 + 方法）。等 day30 项目用到多链客户端时再回来看，会秒懂。**
+
 ## 4. 结构体嵌入（组合）
 
 ```go
