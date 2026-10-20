@@ -3,7 +3,7 @@ package main
 import "fmt"
 
 func greet(name string) string {
-	return "Hello" + name
+	return "Hello, " + name
 }
 
 func add(a, b int) int {
@@ -11,7 +11,7 @@ func add(a, b int) int {
 }
 
 func createUser(name string, age int, isVIP bool) {
-	fmt.Printf("用户: %s, 年龄: %d, VIP: %t\n", name, age, isVIP)
+	fmt.Printf("用户:%s,年龄:%d,VIP:%t\n", name, age, isVIP)
 }
 
 func main() {
