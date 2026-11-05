@@ -1,0 +1,23 @@
+# 复制本文件为 config/config.yaml 后再改账号。
+# 端口用 18160，避开 dx111 的 18113。
+# 库名必须是 studio。服务启动时如果发现当前库是 dx111，会直接拒绝。
+
+server:
+  port: 18160
+  mode: debug
+
+database:
+  dsn: "root:password@tcp(127.0.0.1:3311)/studio?charset=utf8mb4&parseTime=True&loc=UTC"
+
+redis:
+  addr: "127.0.0.1:6379"
+  prefix: "studio:"
+
+jwt:
+  secret: "studio-dev-secret-please-change-01"
+
+log:
+  level: debug
+
+scheduler:
+  enabled: true

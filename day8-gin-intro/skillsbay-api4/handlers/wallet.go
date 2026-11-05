@@ -19,7 +19,6 @@ func GetWallet(c *gin.Context) {
 	address := c.Param("address")
 
 	wallet, exists := wallets[address]
-
 	if !exists {
 		c.JSON(http.StatusNotFound, gin.H{
 			"error": "钱包不存在",
@@ -34,7 +33,6 @@ func GetBalance(c *gin.Context) {
 	address := c.Param("address")
 
 	wallet, exists := wallets[address]
-
 	if !exists {
 		c.JSON(http.StatusNotFound, gin.H{
 			"error": "钱包不存在",
@@ -50,7 +48,6 @@ func GetBalance(c *gin.Context) {
 
 func Transfer(c *gin.Context) {
 	from := c.Param("address")
-
 	var req models.TransferRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
@@ -71,6 +68,7 @@ func Transfer(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "余额不足",
 		})
+		return
 	}
 
 	fromWallet.Balance -= req.Amount
