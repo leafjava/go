@@ -18,28 +18,31 @@ var (
 	columns   map[string]struct{}
 )
 
-type catalogRow struct {
-	TableName  string `gorm:"column:table_name"`
-	ColumnName string `gorm:"column:column_name"`
-}
-
 // RefreshCatalog 从 information_schema 重建表、列目录。
+// 不用结构体 Scan：MySQL 返回的列名是 TABLE_NAME、COLUMN_NAME，GORM 对不上标签，字段会全空。
 func RefreshCatalog(ctx context.Context, gdb *gorm.DB) error {
-	var rows []catalogRow
-	err := gdb.WithContext(ctx).Raw(`
+	rows, err := gdb.WithContext(ctx).Raw(`
 SELECT table_name, column_name
 FROM information_schema.columns
-WHERE table_schema = DATABASE()`).Scan(&rows).Error
+WHERE table_schema = DATABASE()`).Rows()
 	if err != nil {
 		return fmt.Errorf("刷新表目录: %w", err)
 	}
+	defer rows.Close()
 	nextTables := make(map[string]struct{})
-	nextColumns := make(map[string]struct{}, len(rows))
-	for _, row := range rows {
-		table := strings.ToLower(row.TableName)
-		column := strings.ToLower(row.ColumnName)
+	nextColumns := make(map[string]struct{})
+	for rows.Next() {
+		var table, column string
+		if err := rows.Scan(&table, &column); err != nil {
+			return fmt.Errorf("读取表目录: %w", err)
+		}
+		table = strings.ToLower(table)
+		column = strings.ToLower(column)
 		nextTables[table] = struct{}{}
 		nextColumns[table+"."+column] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("读取表目录: %w", err)
 	}
 	catalogMu.Lock()
 	tables = nextTables
