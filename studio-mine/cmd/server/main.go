@@ -14,7 +14,6 @@ import (
 	adminrouter "studio/internal/router/admin"
 	transferrouter "studio/internal/router/transfer"
 	webrouter "studio/internal/router/web"
-	apisvc "studio/internal/service/api"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -129,7 +128,7 @@ func serve() error {
 	})
 	adminrouter.Register(r)
 	transferrouter.Register(r)
-	webrouter.Register(r, apihandler.NewHandler(emptyMenus{}))
+	webrouter.Register(r, apihandler.NewHandler())
 
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
 	logger.L().Info("开始监听", zap.String("addr", addr))
@@ -137,10 +136,4 @@ func serve() error {
 		return fmt.Errorf("监听 %s: %w", addr, err)
 	}
 	return nil
-}
-
-type emptyMenus struct{}
-
-func (emptyMenus) All(ctx context.Context) ([]apisvc.MenuItem, error) {
-	return []apisvc.MenuItem{}, nil
 }

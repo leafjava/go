@@ -1,21 +1,27 @@
 package api
 
 import (
-	"studio/internal/logger"
-	apisvc "studio/internal/service/api"
-	"studio/pkg/response"
+	"errors"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
+
+	"studio/internal/logger"
+	repoadmin "studio/internal/repository/admin"
+	apisvc "studio/internal/service/api"
+	"studio/pkg/response"
 )
 
 type Handler struct {
-	menus apisvc.MenuReader
+	menus repoadmin.MenuRepository
+	posts repoadmin.PostRepository
 }
 
-func NewHandler(menus apisvc.MenuReader) *Handler {
+func NewHandler() *Handler {
 	return &Handler{
-		menus: menus,
+		menus: repoadmin.NewMenuRepository(),
+		posts: repoadmin.NewPostRepository(),
 	}
 }
 
@@ -35,4 +41,38 @@ func (h *Handler) SiteMenus(c *gin.Context) {
 		return
 	}
 	h.writeOK(c, items)
+}
+
+func (h *Handler) ListPosts(c *gin.Context) {
+	cards, err := apisvc.ListPosts(c.Request.Context(), h.posts)
+	if err != nil {
+		logger.L().Error("文章列表失败", zap.Error(err))
+		h.writeFail(c, "文章列表失败")
+		return
+	}
+	h.writeOK(c, cards)
+}
+
+func (h *Handler) GetPost(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		h.writeFail(c, "无效的 ID")
+		return
+	}
+	detail, err := apisvc.GetPost(c.Request.Context(), h.posts, id)
+	if errors.Is(err, repoadmin.ErrNotFound) {
+		h.writeFail(c, "文章不存在")
+		return
+	}
+	if err != nil {
+		logger.L().Error("文章详情失败", zap.Error(err))
+		h.writeFail(c, "文章详情失败")
+		return
+	}
+	h.writeOK(c, detail)
+}
+
+func parseID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	return id, err == nil && id > 0
 }

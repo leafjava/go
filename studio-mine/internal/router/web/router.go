@@ -7,5 +7,8 @@ import (
 )
 
 func Register(r *gin.Engine, apiH *api.Handler) {
-	r.Group("/api").GET("/site/menus", apiH.SiteMenus)
+	g := r.Group("/api")
+	g.GET("/site/menus", apiH.SiteMenus)
+	g.GET("/posts", apiH.ListPosts)
+	g.GET("/posts/:id", apiH.GetPost)
 }
