@@ -23,23 +23,87 @@
 
 ## 2. 四个文件
 
-都在 `internal/model`。字段名用导出形式，列名和 Go 的蛇形不一致时加 `gorm` 标签。
+都在 `internal/model`。字段名用导出形式，列名和 Go 的蛇形不一致时加 `gorm` 标签。标签只是字符串，这课还不用 `go get gorm`。
 
-`menu.go`：`sq_menu`。字段 `ID`、`Name`、`URL`（列 `url`）、`Sort`、`Status int8`。
+先建目录：
 
-`post.go`：`sq_post`。字段 `Title`、`Body`、`HotNum`（列 `hot_num`）、`Status int8`、`CreatedAt`。在类型注释里写明：这张表的已发布是 `status = 1`；视频表不是这个规则。
+```powershell
+mkdir internal\model
+```
 
-`setting.go`：`sq_setting`。字段 `VarName`、`Value`、`Status string`。这张表给第 44 课的内存配置用，业务页面不要自己查它。
-
-`manager.go`：`sq_managers`。`Password` 的 json 标签是 `-`，避免哪天被响应带出去。`RoleID` 列名 `role_id`。
-
-`TableName` 写成值接收者：
+`internal/model/menu.go`：`sq_menu`。字段 `ID`、`Name`、`URL`（列 `url`）、`Sort`、`Status int8`。
 
 ```go
+package model
+
+// Menu 对应 sq_menu，前台导航，不是后台侧栏。
+type Menu struct {
+    ID     int64  `gorm:"primaryKey" json:"id"`
+    Name   string `json:"name"`
+    URL    string `gorm:"column:url" json:"url"`
+    Sort   int    `json:"sort"`
+    Status int8   `json:"status"`
+}
+
 func (Menu) TableName() string { return "sq_menu" }
 ```
 
-值接收者表示不需要实例上的数据。指针接收者也能用，这里没有要改的字段，值接收者更短。
+`URL` 要写 `column:url`。GORM 默认不会把 `URL` 对到列 `url`。
+
+`internal/model/post.go`：`sq_post`。字段 `ID`、`Title`、`Body`、`HotNum`（列 `hot_num`）、`Status int8`、`CreatedAt`。类型注释里写明：这张表的已发布是 `status = 1`；视频表不是这个规则。
+
+```go
+package model
+
+import "time"
+
+// Post 对应练习库的 sq_post。
+// 这张表的已发布是 status = 1。视频表不是这个规则。
+type Post struct {
+    ID        int64     `gorm:"primaryKey" json:"id"`
+    Title     string    `json:"title"`
+    Body      string    `json:"body"`
+    HotNum    int       `gorm:"column:hot_num" json:"hot_num"`
+    Status    int8      `json:"status"`
+    CreatedAt time.Time `gorm:"column:created_at" json:"created_at"`
+}
+
+func (Post) TableName() string { return "sq_post" }
+```
+
+`internal/model/setting.go`：`sq_setting`。字段 `ID`、`VarName`、`Value`、`Status string`。这张表给第 44 课的内存配置用，业务页面不要自己查它。
+
+```go
+package model
+
+// Setting 对应 sq_setting。业务不要直接查这张表，走 pkg/setting。
+type Setting struct {
+    ID      int64  `gorm:"primaryKey"`
+    VarName string `gorm:"column:var_name"`
+    Value   string `gorm:"column:value"`
+    Status  string `gorm:"column:status"`
+}
+
+func (Setting) TableName() string { return "sq_setting" }
+```
+
+`internal/model/manager.go`：`sq_managers`。`Password` 的 json 标签是 `-`，避免哪天被响应带出去。`RoleID` 列名 `role_id`。
+
+```go
+package model
+
+// Manager 对应 sq_managers。Password 不出现在 JSON 里。
+type Manager struct {
+    ID       int64  `gorm:"primaryKey" json:"id"`
+    Username string `json:"username"`
+    Password string `json:"-"`
+    RoleID   int64  `gorm:"column:role_id" json:"role_id"`
+}
+
+func (Manager) TableName() string { return "sq_managers" }
+```
+
+`TableName` 写成值接收者。值接收者表示不需要实例上的数据。指针接收者也能用，这里没有要改的字段，值接收者更短。
 
 ## 3. 跑通
 
