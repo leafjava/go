@@ -1,7 +1,7 @@
 package model
 
 type Menu struct {
-	ID     int64  `grom:"primaryKey" json:"id"`
+	ID     int64  `gorm:"primaryKey" json:"id"`
 	Name   string `json:"name"`
 	URL    string `gorm:"column:url" json:"url"`
 	Sort   int    `json:"sort"`

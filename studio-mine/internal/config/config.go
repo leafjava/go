@@ -23,8 +23,7 @@ type Config struct {
 	} `mapstructure:"redis"`
 
 	JWT struct {
-		Secret string `mapstructure:"addr"`
-		Prefix string `mapstructure:"prefix"`
+		Secret string `mapstructure:"secret"`
 	} `mapstructure:"jwt"`
 
 	Log struct {
