@@ -8,5 +8,5 @@ type Manager struct {
 }
 
 func (Manager) TableName() string {
-	return "sq_manager"
+	return "sq_managers"
 }
