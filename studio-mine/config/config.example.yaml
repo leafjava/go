@@ -1,0 +1,19 @@
+server:
+  port: 18160
+  mode: debug
+
+database:
+  dsn: "root:password@tcp(127.0.0.1:3311)/studio?charset=utf8mb4&parseTime=True&loc=UTC"
+
+redis:
+  addr: "127.0.0.1:6379"
+  prefix: "studio:"
+
+jwt:
+  secret: "studio-dev-secret-please-change-01"
+
+log:
+  level: debug
+
+scheduler:
+  enabled: true

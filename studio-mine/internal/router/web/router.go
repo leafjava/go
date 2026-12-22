@@ -1,9 +1,17 @@
 package web
 
-import "github.com/gin-gonic/gin"
+import (
+	"studio/pkg/response"
+
+	"github.com/gin-gonic/gin"
+)
 
 func Register(r *gin.Engine) {
-	r.GET("/api/site/menus", func(c *gin.Context) {
-		c.JSON(200, gin.H{"area": "web"})
+	g := r.Group("/api")
+	g.GET("/site/menus", func(c *gin.Context) {
+		response.Success(c, []any{})
+	})
+	g.GET("/site/menus/missing", func(c *gin.Context) {
+		response.Error(c, 0, "菜单不存在")
 	})
 }
