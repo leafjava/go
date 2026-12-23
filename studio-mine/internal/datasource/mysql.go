@@ -28,6 +28,9 @@ func InitMySQL(dsn string) (*gorm.DB, error) {
 	if err := sqlDB.PingContext(ctx); err != nil {
 		return nil, fmt.Errorf("MySQL Ping: %w", err)
 	}
+	if err := RefreshCatalog(ctx, opened); err != nil {
+		return nil, err
+	}
 	db = opened
 	return opened, nil
 }
