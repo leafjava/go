@@ -8,6 +8,19 @@
 - 每次打开客户端，先确认当前库、端口、表和列
 - 查询带 `LIMIT`，避免把整张大表拉出来
 
+## 从今天开始换到 MySQL 查询窗口（15 分钟）
+
+先读本地 config/config.yaml 中的连接地址与库名，笔记只记主机、端口和库名。确认是自己的练习实例后，在执行后续 SQL 的同一连接运行：
+
+~~~sql
+SELECT DATABASE() AS db_name, @@hostname AS server_host,
+       @@port AS server_port, CONNECTION_ID() AS session_id;
+~~~
+
+1. 库名应为 studio。端口映射或隧道可能导致服务端端口和客户端入口不同，结合连接配置核对实例。
+2. 完成第 51 课后还应看到 sq_notice。若缺少，回查迁移记录和当前库。后面几课每次换窗口都重新确认连接。
+3. 做第 3 节时并排抄下两条 EXPLAIN 的 type、key、rows。rows 是估算值，小表的两次估算可能很接近。先解释 key，再解释预计扫描范围。
+
 ## 这课在 dx111 的哪
 
 业务库名写在 `config/config.yaml` 的数据库段。`studio` 启动时会打一行日志「已连接数据库」，并在库名是 `dx111` 时退出。看日志只能证明这一次进程连的是哪，不能证明你在 MySQL 客户端里接下来敲的语句也在同一个库。
@@ -44,7 +57,7 @@ EXPLAIN SELECT id, title FROM sq_post WHERE id = 1;
 EXPLAIN SELECT id, title FROM sq_post WHERE title LIKE '%第一%';
 ```
 
-第一句一般走主键，`rows` 很小。第二句的 `%` 在开头，索引用不上，行数会变成整表。线上文章表、视频表比 `studio` 大几个数量级，这种 `LIKE` 会拖住库。学习时可以在 `studio` 里看 `EXPLAIN`，不要把第二句拿到业务库去跑。
+第一句通常走主键。第二句开头的 % 使普通 B 树索引难以按前缀定位，可能扫描全表或整个索引。以练习库实际计划为准。
 
 ## 4. 客户端里最容易连错的一步
 

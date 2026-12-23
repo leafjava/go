@@ -8,6 +8,14 @@
 - 业务用 `setting.Setting("site_name", "Studio")` 读取
 - handler 和 service 里不出现 `SELECT ... sq_setting`
 
+## 先把三次读数记在纸上（30 分钟）
+
+1. 打开 [配置包](../studio/pkg/setting/setting.go) 和 [测试](../studio/pkg/setting/setting_test.go)。先写读取和默认值测试，再写 Init、Invalidate。用假加载函数返回 site_name = 学习站，默认值传“未设置”。预期第一次读到“未设置”，刷新后读到“学习站”。
+2. 让第二次加载返回错误。检查 Invalidate 把错误交给调用方，旧值仍为“学习站”。想想为什么要先加载成功再替换快照。运行 `go test ./pkg/setting -count=1 -v`。
+3. 接入 [仓储](../studio/internal/repository/admin/setting_repository.go)，今天只写 LoadEnabled 和构造函数。将下文预热逻辑放在 serve 的 bootDB 成功之后、注册路由之前。给 API Handler 增加 SiteConfig，在 /api 组注册 `g.GET("/site/config", apiH.SiteConfig)`。
+
+**容易误判的地方**　数据库种子值和默认值都叫 Studio。临时把默认值改成“未设置”，重启再查，仍能读到 Studio 才能证明加载成功。验证后恢复默认值。
+
 ## 这课在 dx111 的哪
 
 `pkg/setting/setting.go`。真仓库用原子指针换整张 map，过期时用 singleflight 保证只有一个 goroutine 打数据库。练习先做成：启动时加载一次，写操作时整表再加载一次。读路径不加锁，因为换的是整张 map 的指针，读的人要么看见旧的，要么看见新的，不会看见写了一半的 map。

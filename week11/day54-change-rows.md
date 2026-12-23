@@ -8,6 +8,19 @@
 - 看「影响行数」，不要只看「成功了」
 - 在事务里改完先核对，不对就 `ROLLBACK`
 
+## 把事务分开执行，观察四个时刻（20 分钟）
+
+先停掉写浏览量的 worker 和内置调度。确认当前实例和库为本地 studio，并用 `SHOW CREATE TABLE sq_post;` 核对引擎为 InnoDB。全程用同一连接，逐行执行第 1 节，避免一次运行后只看见最后一个结果。
+
+| 时刻 | 需要记录 |
+| --- | --- |
+| 开始前 | 原始标题、匹配行数。预期一行且新旧标题不同 |
+| UPDATE 后 | 紧接着执行 SELECT ROW_COUNT(); 记录本次影响行数 |
+| 回滚前 | 当前连接查到的新标题 |
+| 回滚后 | 再查同一 ID，和原始标题逐字核对 |
+
+结果与预期不符时，先在原连接执行 ROLLBACK，再检查条件、连接和初值。匹配到相同值时，实际改变行数也可能为零。
+
 ## 这课在 dx111 的哪
 
 仓储里改计数用 `gorm.Expr("hot_num + ?", delta)`，加法发生在数据库里，并且带 `WHERE id = ?`。迁移文件里的 `UPDATE` 也要能重复执行：条件不成立时影响 0 行。`database/migrations/2026-11-05_002_fix_broken_video_cdn_setting.sql` 就是这种写法，只改仍然指向旧地址的那几行配置。
@@ -29,29 +42,25 @@ ROLLBACK;
 SELECT id, title FROM sq_post WHERE id = 1;
 ```
 
-`UPDATE` 成功时，客户端会给出影响行数。这里应该是 1。`ROLLBACK` 之后最后一条 `SELECT` 要回到原来的标题。影响行数是 0 时，语句没有报错，但也没有改到你以为的那一行，通常是 `WHERE` 写错了。
+`UPDATE` 成功时，客户端会给出影响行数。这里应该是 1。`ROLLBACK` 之后最后一条 `SELECT` 要回到原来的标题。影响行数为 0 时，检查条件和新旧值。
 
 `START TRANSACTION` 到 `ROLLBACK` 之间别关掉窗口。有的客户端是自动提交，没开事务的 `UPDATE` 发出去就已经写进库了。
 
 ## 2. 没有 WHERE 的样子
 
-下面这条只许出现在已经打开的事务里，看完必须 `ROLLBACK`。不要删掉 `ROLLBACK` 再执行。
+先预测省略 WHERE 的范围，只执行下面的计数查询。
 
 ```sql
-SELECT COUNT(*) FROM sq_post;
-
-START TRANSACTION;
-UPDATE sq_post SET hot_num = hot_num + 1;
-ROLLBACK;
+SELECT COUNT(*) AS matched_rows FROM sq_post;
 ```
 
-中间那条没有 `WHERE`。影响行数等于全表行数。在 `studio` 里可能是 1。在业务库里就是全部文章。领导说危险，看的就是「成功，并且影响了全部行」。
+如果给所有文章加一次浏览量，上面的数字就是当前匹配行数。即使只有一行，范围也是全表。
 
 `DELETE FROM sq_post` 同样没有 `WHERE`，删的是整张表的行，表还在。`TRUNCATE TABLE sq_post` 也是清空，而且通常不能靠事务撤回。这两句这周不要执行，包括不要在 `studio` 里执行。
 
 ## 3. 和代码里的写库对上
 
-`studio` 回写浏览量的语句等价于：
+以下两组 SQL 只读推演。一次回写增量为 1 时等价于
 
 ```sql
 UPDATE sq_post SET hot_num = hot_num + 1 WHERE id = 1;
@@ -70,7 +79,7 @@ UPDATE sq_post SET hot_num = 12 WHERE id = 1;
 
 ## 作业
 
-在 `studio` 里用事务把 `id = 1` 的 `hot_num` 加 1，`SELECT` 看到新值后 `ROLLBACK`，再 `SELECT` 确认加回去了。把两次 `hot_num` 和影响行数记下来。
+在 `studio` 里用事务把 `id = 1` 的 `hot_num` 加 1，`SELECT` 看到新值后 `ROLLBACK`，再 `SELECT` 确认恢复原值。把两次 `hot_num` 和影响行数记下来。
 
 然后打开 `2026-11-05_002_fix_broken_video_cdn_setting.sql`，用一句话写出：它的 `WHERE` 不成立时会改几行。不要执行这个文件。
 

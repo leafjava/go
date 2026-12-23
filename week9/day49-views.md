@@ -8,6 +8,20 @@
 - 这个增量不写进文章内容的缓存
 - 用 `gorm.Expr` 把增量加回 `hot_num`，不要先查再改
 
+## 拿一篇文章算账（25 分钟）
+
+先关掉练习站内置调度，保持 worker 停止。确认本地 Redis 可用。查 `SELECT id, hot_num FROM sq_post WHERE id = 1;`，把原数记作 N。使用没有待回写量的练习数据。
+
+| 动作 | MySQL | Redis 待回写 | 展示值 |
+| --- | --- | --- | --- |
+| 连续请求两次列表 | N | 0 | N |
+| 请求三次详情 | N | 3 | N + 3 |
+| 再请求一次列表 | N | 3 | N + 3 |
+
+先写 [IncrPost 和 Pending](../studio/internal/hotrank/views.go)，再接 [展示逻辑](../studio/internal/service/api/views.go)。在 PostCard 增加 Views，缓存命中后再计算。页面和 JSON 都走同一条详情逻辑，检查一次请求只累加一次。
+
+最后对照 [回写函数](../studio/internal/scheduler/flush_views.go) 找出第 42 课的缺列判断。今天先验证上表，第 50 课再验证落库。回写后旧内容缓存中的 HotNum 可能暂时落后，等 TTL 到期再核对。
+
 ## 这课在 dx111 的哪
 
 点赞、收藏、播放、浏览要立刻变化，所以写 Redis，展示时在缓存外加上，定时任务再批量回写。这些数不放进内容缓存。放进去的话，不是数字不准，就是缓存一分钟就失效，第 48 课就白做了。

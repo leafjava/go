@@ -8,6 +8,14 @@
 - 网站进程可以顺带跑任务
 - `worker` 子命令只跑任务，不监听端口
 
+## 用上一课的三次点击验收（30 分钟）
+
+1. 打开 [任务名单](../studio/internal/scheduler/registry.go)，先只注册 FlushPostViews。画出 ticker 到点和 ctx.Done() 两条路径。用 `go test ./...` 确认编译通过。
+2. 参考 [worker 入口](../studio/cmd/server/worker.go) 补 runWorker、[中断处理](../studio/cmd/server/boot.go) 和 dispatch 的 worker 分支。复用已有初始化函数。设置本地 scheduler.enabled 为 false，启动网站。先确认上一课的待回写数量，再启动一个 worker。
+3. 等一个周期查 `SELECT hot_num FROM sq_post WHERE id = 1;`。若起点是 N 且只有三次点击，应为 N + 3。等待第二轮，期间只访问列表，预期仍为 N + 3。按 Ctrl+C 停 worker，网站应仍可访问。
+
+如果数字没变，按顺序查 Redis 连接与前缀、任务注册、HasColumn、回写日志。如果多加了一次，检查是否有两个执行者或上轮清理失败。
+
 ## 这课在 dx111 的哪
 
 名单在 `internal/scheduler/registry.go`。生产上 Web 和定时任务是两个进程：网站用默认启动，定时任务用 `worker`。手动补跑某一个任务用 `pushtask`。练习不做 `pushtask`，把「名单集中」和「可以不启动 HTTP」做出来即可。
@@ -58,7 +66,7 @@ go run ./cmd/server migrate status
 go run ./cmd/server
 ```
 
-另开终端只看任务能不能单独起来。先停掉网站，避免两个进程一起回写也可以，一起回写在这个练习里是安全的（加法在数据库里做），但日志会混。
+网站关闭内置调度后，另开终端进入 studio-mine，只启动一个 worker。数据库原子加法能避免覆盖增量，两个执行者仍可能读到同一批待回写数据并重复累加。
 
 ```powershell
 go run ./cmd/server worker

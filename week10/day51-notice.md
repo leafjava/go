@@ -13,6 +13,14 @@
 - 首页模板多一行公告文字
 - 缺表时接口是空数组，不是 500
 
+## 分三次交作业，每次只验证一件事
+
+1. **先让数据库有数据**。参考 [初始迁移](../studio-mine/database/migrations/001_init.up.sql)，用新文件加一条启用、一条停用的公告。给种子记录固定主键，重复执行时避免重复插入。在 studio 练习库迁移后，用 `SELECT id, text, status FROM sq_notice ORDER BY id;` 核对两行。重启网站，让表目录包含新表。
+2. **再让接口只返回启用项**。照菜单走完仓储、服务、Handler 和路由。记得在 Handler 构造函数初始化公告仓储。先不加缓存，用下方命令确认只出现启用项。若返回空数组，先查当前库、目录刷新和 status。
+3. **最后接缓存和首页**。给首页数据增加 Notices，模板用 `{{range .Notices}}{{.Text}}{{end}}`。用包含尖括号的普通文本检验转义。切空库前使用独立的练习 Redis 前缀，防止读到原库缓存。恢复时同时还原 DSN 和前缀并重启。
+
+验收时讲清楚：有表但没有启用公告，与完全缺表，哪一种会执行公告查询？
+
 ## 按这个顺序写
 
 和菜单同一条，不要换顺序：
@@ -31,6 +39,11 @@
 go test ./...
 go run ./cmd/server migrate up
 go run ./cmd/server
+```
+
+另开终端发请求。
+
+```powershell
 curl.exe http://127.0.0.1:18160/api/site/notices
 ```
 

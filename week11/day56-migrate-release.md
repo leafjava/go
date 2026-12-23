@@ -8,6 +8,14 @@
 - 读迁移文件时先回答六个问题，再决定能不能执行
 - 确认网站进程启动时不会顺带改表
 
+## 用自己的公告迁移做一次发布演练（30 分钟）
+
+1. 在 [迁移实现](../studio-mine/internal/datasource/migrate.go) 找到 Up、Status、applySQL。记录文件何时进入账本。挑出一条已经成功的 SQL，预测下一条报错时，前一条是否仍可能留在库里。
+2. 对照第 51 课的 002_notice.up.sql，填完下方六问。缺少外部仓库时，直接用本地 001 和 002 代替第 3 节的两个文件，分别分析建表与种子数据。
+3. 只在确认过的本地 studio 练习库执行第 2 节。先记录账本和公告数量，复跑后再次核对。已经登记的文件会被跳过，单靠这次复跑无法证明文件中的每条 SQL 都能重复执行。
+
+**结课口述**　如果表已经创建，种子插入失败，账本里没有对应文件，你先查哪三处？先自己回答，再对照表结构、已有数据和迁移记录。写下恢复步骤和复测请求 `GET /api/site/notices`。
+
 ## 这课在 dx111 的哪
 
 迁移文件在 `database/migrations/`。只有显式执行 `go run ./cmd/server migrate up` 才会跑。启动 HTTP 的那条路径里没有 `Up`。色花堂那套库不要自动 `migrate up`。执行器按分号切开语句，所以注释和字符串里不能再写分号，否则会把半句送进数据库。
@@ -29,13 +37,13 @@
 
 ## 2. 用 studio 练状态，不练业务库
 
-在 `D:\webProject\go\studio`：
+在 `D:\webProject\go\studio-mine`：
 
 ```powershell
 go run ./cmd/server migrate status
 ```
 
-应能看到 `001_init.up.sql`。再执行一次 `migrate up`，应当告诉你没有新文件要跑，而不是再插入一行菜单。如果菜单变成两行，账本没有挡住重复执行。
+完成第 51 课后，预期已有 001_init.up.sql 和 002_notice.up.sql。先比对本地迁移目录，若存在待执行文件，先审阅。确认全部已登记后运行 `go run ./cmd/server migrate up`，再查 status 和公告条数。程序只打印“迁移完成”，用前后数据判断是否重复执行。
 
 然后全局搜索你的 `cmd/server` 启动函数，确认 `serve` 那条路径没有调用 `datasource.Up`。`migrate` 子命令里才有。dx111 的 `main` 也是先看参数，是 `migrate` 就执行完退出，不会顺带开网站。
 

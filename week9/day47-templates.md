@@ -8,6 +8,18 @@
 - 正文里的脚本和事件属性在渲染前去掉
 - 找不到页面时 HTTP 是 404。这件事和 JSON 接口不同
 
+## 每次只让一个页面工作（每轮 25 分钟）
+
+1. 先建 web/templates/home.tpl，写 `{{define "home"}}<h1>{{.SiteName}}</h1>{{end}}`。在 serve 中解析模板，传给 [页面 Handler](../studio/internal/handler/web/page.go)。先只接 Home，给 webrouter.Register 增加第三个参数 webH，入口同步传入实例。看到站名后再加菜单和文章。
+2. 打开 [详情模板](../studio/web/templates/post.tpl)，对照页面数据结构逐个检查字段。先显示标题，再做正文过滤。运行 `go test ./internal/htmlsafe -count=1 -v`。示例过滤器只演示指定样例，处理不可信富文本应使用经过维护的白名单净化库，或直接保留模板转义。
+3. 在第二个 PowerShell 窗口运行下面三条命令。看第一行状态码和 Content-Type，依次应为 HTML 200、JSON 200、404。
+
+~~~powershell
+curl.exe -i http://127.0.0.1:18160/post/1/
+curl.exe -i http://127.0.0.1:18160/api/posts/1
+curl.exe -i http://127.0.0.1:18160/no-such
+~~~
+
 ## 这课在 dx111 的哪
 
 页面在 `internal/handler/web`，模板在 `web/templates`，扩展名 `.tpl`。首页实际渲染函数是 `renderPHPHome`。练习只做两张简单页，不复制那套版式。
@@ -36,7 +48,7 @@ JSON 继续留在 `internal/handler/api`。一个 handler 包不要又写 JSON �
 
 `Home` 调 service，渲染 `home`。`Post` 解析 id，`ErrNotFound` 时 `c.String(404, "页面不存在")`。其他错误用 500 的一行字，同样不要把 SQL 写出去。
 
-`NoRoute` 也指向这个「页面不存在」。它必须在 web 的 `Register` 里、并且 web 的 `Register` 最后调用。否则后台和 remote 的路径会被它兜住。
+用 r.NoRoute 注册“页面不存在”。沿用项目中 web 最后注册的顺序。Gin 会先匹配已注册路由，未匹配时才调用 NoRoute。
 
 站名用 `setting.Setting("site_name", "Studio")`。可以放在 service 返回的页面结构里，避免模板包再去碰配置。
 
@@ -60,7 +72,7 @@ JSON 的 `/api/posts/1` 也要是过滤后的正文。过滤在 service，两条
 
 ## 作业
 
-把 `NoRoute` 临时挪到 `adminrouter.Register` 之前，访问 `/admin/api/me`，看它是不是变成了「页面不存在」。然后挪回去。这就是 web 必须最后注册的原因。
+对比 /admin/api/me 和 /no-such。为什么前者未登录时进入鉴权中间件，后者进入 NoRoute？
 
 ## 检查点
 

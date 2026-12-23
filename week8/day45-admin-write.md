@@ -8,6 +8,18 @@
 - 写入成功后立刻重新加载内存
 - 没登录时这个接口失败
 
+## 先画出保存的三种结果（15 分钟）
+
+先在 [后台 Handler](../studio/internal/handler/admin/handler.go) 找到 settings 字段和 NewHandler 的初始化，再给第 44 课的仓储接口和实现补 Upsert。在第 43 课的 priv 组加 `priv.PUT("/settings", h.UpdateSetting)`。
+
+| 在哪一步停下 | 数据库 | 当前进程读到的值 | 对外结果 |
+| --- | --- | --- | --- |
+| 请求缺少 token | 旧值 | 旧值 | 鉴权失败 |
+| 写入成功，重载失败 | 新值 | 旧值 | 提示已写入但重载失败 |
+| 写入和重载都成功 | 新值 | 新值 | 返回新值 |
+
+先预测每一行，再做第 3 节实验。加一道口述题，另一个已经启动的进程会自动换成新值吗？提示：每个进程有自己的内存。
+
 ## 这课在 dx111 的哪
 
 后台保存配置的 handler 写完仓储，接着调用 `setting.Invalidate()`。业务之后所有 `Setting()` 都看见新值。漏掉这一步的表现是：后台提示保存成功，前台要等进程重启才变。
@@ -42,31 +54,38 @@ type settingReq struct {
 
 ## 3. 跑通
 
-先不带 token：
+启动网站。在第二个 PowerShell 窗口先运行 [第 43 课](./day43-jwt.md) 第 5 节的登录请求，在同一窗口继续。下面先验证未登录，再用登录得到的 $headers 写入。只对本地练习站执行。
 
-```powershell
-curl.exe -X PUT http://127.0.0.1:18160/admin/api/settings -H "Content-Type: application/json" -d "{\"var_name\":\"site_name\",\"value\":\"新站名\"}"
-```
+~~~powershell
+$url = "$base/admin/api/settings"
+$read = "$base/api/site/config"
+$old = (Invoke-RestMethod $read).data.site_name
+if (!$old -or $old -eq '新站名') { throw '请先确认原站名，并选用不同的测试值' }
+function Set-PracticeSiteName($name, $auth) {
+    $json = @{var_name='site_name'; value=$name} | ConvertTo-Json
+    Invoke-RestMethod $url -Method Put -Headers $auth -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+}
+Set-PracticeSiteName '新站名' @{}
+Set-PracticeSiteName '新站名' $headers
+(Invoke-RestMethod $read).data.site_name
+~~~
 
-应失败。登录拿到 token 后再 PUT。然后立刻：
+前两次 status 应依次为 0、1，最后应显示“新站名”。完成观察后在同一窗口恢复并复查。
 
-```powershell
-curl.exe http://127.0.0.1:18160/api/site/config
-```
-
-站名应是「新站名」，中间没有重启进程。
-
-再把值改回 `Studio`，避免后面页面课的截图和说明对不上。
+~~~powershell
+Set-PracticeSiteName $old $headers
+(Invoke-RestMethod $read).data.site_name
+~~~
 
 ## 作业
 
-把 `Invalidate` 那一行注释掉，重复上面的 PUT 和 GET。GET 应仍是旧值。把这个现象用一句话写进 `UpdateSetting` 旁边的注释，然后恢复那一行，再请求一次确认新值出现。
+在纸上推演跳过 Invalidate 后 PUT 和 GET 各读到什么。用假加载函数模拟重载失败，断言内存保留旧值。
 
 ## 检查点
 
 - 未登录的 PUT 失败
 - 登录后的 PUT 不需要重启就能被公开接口看见
-- 注释掉 `Invalidate` 时，公开接口仍是旧值
+- 能解释重载失败时数据库和内存的差异
 
 ## 下一课
 

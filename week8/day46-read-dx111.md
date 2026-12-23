@@ -9,6 +9,14 @@
 - 每一步都能指回你 `studio-mine` 里的同一种文件
 - 知道哪些目录今天仍然不要进
 
+## 先在自己的项目走一遍（20 分钟）
+
+1. 从 [前台路由](../studio-mine/internal/router/web/router.go) 找到菜单，按 F12 走到 SiteMenus、BuildSidebar、All。遇到接口声明时用“转到实现”，或搜索 `func (r *menuRepository) All`。
+2. 给每一层写一句“接收什么，返回什么”。圈出缺表时提前返回的位置。再找出把空切片写成 JSON 的地方。
+3. 回到后台路由，从 me 倒推到 RequireLogin。预测未登录时 Me 会执行几次，再看 Abort 所在分支。
+
+没有 dx111 源码时，用 [参考前台路由](../studio/internal/router/web/router.go) 和 [参考后台路由](../studio/internal/router/admin/router.go) 完成对照。交一张四列表，列名为 URL、入口函数、首次访问数据库的位置、失败时的响应。
+
 ## 怎么走
 
 只点被调用的那个函数，不要把文件从头滑到尾。dx111 的单文件比练习长很多，滑下去会把还没学的缓存、搜索、模板缠在一起。

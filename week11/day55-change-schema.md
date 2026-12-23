@@ -8,6 +8,12 @@
 - 在练习表上建表、删表，不碰已经在用的四张业务表
 - 对上 dx111「缺列就跳过，不要 ALTER」的原因
 
+## 先判断操作对象（15 分钟）
+
+把第 54 课的 UPDATE 和今天的 CREATE、DROP 写成三行，分别补全“改了哪行数据或哪个对象”“如何确认结果”“能否靠 ROLLBACK 恢复”。MySQL 普通建表和删表通常会隐式提交，单独打开练习连接，先结束上节课事务。
+
+今天使用会话临时表。它只在当前连接中可见，换窗口可能找不到。用 SHOW CREATE TABLE 核对定义。若某步失败，先停下核对连接，尤其不要改用普通 DROP TABLE 重试。
+
 ## 这课在 dx111 的哪
 
 `AGENTS.md` 写明：不要改这套库的表结构，不要为了还没做的功能提前加迁移。`sq_permissions` 没有 `sort`、`status`，`sq_managers` 没有 `auth`，`sq_video` 没有 `status`。代码用 `HasTable` / `HasColumn` 跳过，而不是发 `ALTER TABLE` 把列补上。
@@ -33,7 +39,7 @@
 ```sql
 SELECT DATABASE();
 
-CREATE TABLE IF NOT EXISTS sq_scratch (
+CREATE TEMPORARY TABLE sq_scratch (
   id BIGINT NOT NULL AUTO_INCREMENT,
   name VARCHAR(64) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
@@ -42,13 +48,14 @@ CREATE TABLE IF NOT EXISTS sq_scratch (
 INSERT INTO sq_scratch (name) VALUES ('只在这张表里');
 SELECT id, name FROM sq_scratch;
 
-DROP TABLE sq_scratch;
+SHOW CREATE TABLE sq_scratch;
+DROP TEMPORARY TABLE sq_scratch;
 SHOW TABLES;
 ```
 
-`SHOW TABLES` 里不应再有 `sq_scratch`。`sq_post`、`sq_menu`、`sq_setting`、`sq_managers` 都还在。删表之前如果犹豫，就不要对这四张表使用 `DROP`。
+SHOW TABLES 用于检查原有业务表，通常不列出会话临时表。核对 DROP TEMPORARY TABLE 执行成功的消息。
 
-把最后一句换成 `DROP TABLE sq_post` 这种「看起来像清理」的句子，练习站的文章就没了。业务库上同一句会删掉全部文章。语句没有报错，因为你确实有删表的权限。
+后文的普通 DROP 和迁移建表语句仅作阅读。普通 DROP 会删除持久表及数据。
 
 ## 3. 建表要能重复执行
 
@@ -66,13 +73,13 @@ SHOW TABLES;
 
 在 `studio` 里把 `sq_scratch` 的创建、插入、删除再做一遍。然后写三行笔记：
 
-1. `DROP TABLE sq_scratch` 影响的是哪一个库。
+1. `DROP TEMPORARY TABLE sq_scratch` 影响哪个连接。
 2. 如果当前库是 `xn_dx111`，同一句 `DROP TABLE sq_post` 会怎样。
 3. 为什么 `sq_video` 没有 `status` 时，不能用 `ALTER` 给它补上再上线。
 
 ## 检查点
 
-- `sq_scratch` 已经删掉，四张练习业务表还在
+- `sq_scratch` 已经删掉，原有练习业务表还在
 - 能把 `DROP`、`TRUNCATE`、`ALTER ... DROP COLUMN` 认成不可当普通清理的语句
 - 能说出缺列时代码该跳过，而不是改表
 

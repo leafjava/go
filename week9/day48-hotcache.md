@@ -8,6 +8,14 @@
 - 底层缓存负责：命中直接返回、失败不缓存、同一个 key 并发未命中只查一次库
 - 没有 Redis 时仍然能打开页面
 
+## 用同一个请求观察三条路径（每轮 20 分钟）
+
+1. 先照 [底层测试](../studio/pkg/cache/fetch_test.go) 做客户端为空的分支。让 loader 返回一条固定数据，运行 `go test ./pkg/cache -count=1 -v`。即使本机没开 Redis，这一步也能完成。
+2. 参考 [Redis 连接](../studio/internal/datasource/redis.go) 和 [bootRedis](../studio/cmd/server/boot.go)，在 serve 注册路由前初始化。先只改 BuildSidebar，把原查询和转换放入 loader。在 loader 内临时打印一行“读取菜单仓储”。
+3. 本机 Redis 可用时，等旧键过期，连续两次请求 `curl.exe http://127.0.0.1:18160/api/site/menus`。第一次应打印，第二次应命中缓存。再等 31 秒请求，预期重新打印。若每次都打印，检查连接日志、键前缀和 TTL。验证后移除临时打印，再迁移列表和详情。
+
+口述题：两次响应内容相同，凭什么判断第二次少查了一次库？
+
 ## 这课在 dx111 的哪
 
 前台列表的顺序是 Redis → Elasticsearch → MySQL。
@@ -58,7 +66,7 @@ go get github.com/redis/go-redis/v9@v9.7.0
 
 再启动本机 Redis，重启服务。打开首页两次。在 30 秒内改数据库里的文章标题，刷新，标题应还是旧的。30 秒后再刷新，变成新的。
 
-用 Redis 客户端看键，前缀应是 `studio:`。如果看到 `dx111` 或别的项目前缀，说明写错了配置，把那个键删掉，不要继续往别人的键空间里写。
+用 Redis 客户端看键，前缀应是 `studio:`。如果看到 `dx111` 或别的项目前缀，说明写错了配置，立即停止练习服务，核对 Redis 实例和前缀，保留其他项目的键。
 
 ## 作业
 

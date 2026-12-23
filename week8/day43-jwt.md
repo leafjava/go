@@ -8,6 +8,16 @@
 - 需要登录的路由单独一组，挂上中间件
 - `pkg` 不 import `internal`，所以校验函数由入口注入
 
+## 分三次做，每次约 40 分钟
+
+在 PowerShell 进入 `D:\webProject\go\studio-mine`。后续课程也从这里运行 Go 命令。先看 [自己的入口](../studio-mine/cmd/server/main.go)，再按下面的顺序打开参考代码。参考项目已经写到第 50 课，只取当前用到的函数。
+
+1. **签发和解析**。安装第 2 节的依赖。在 [auth.go](../studio/internal/service/admin/auth.go) 找到 Claims、Sign、Parse 和字段转换函数。先写这部分和 [对应测试](../studio/internal/service/admin/auth_test.go)，暂时跳过 Login。运行 `go test ./internal/service/admin -count=1 -v`。能从签发的 token 读回同一个用户 ID，就可以休息。
+2. **让账号能登录**。按 [管理员仓储](../studio/internal/repository/admin/manager_repository.go) 实现 FindByUsername 和 Create，再补 Login。参考 [种子命令](../studio/cmd/server/seed.go) 新建同名文件，在 dispatch 增加 `case "seed-admin": return runSeedAdmin()`。确认连接本地 studio 练习库，连续运行两次种子命令，第二次应提示已存在。
+3. **保护一个接口**。依次写 [通用中间件](../studio/pkg/ginmw/admin_auth.go)、[适配器](../studio/internal/middleware/admin/auth.go)、[后台 Handler](../studio/internal/handler/admin/handler.go)。Handler 只接 managers、响应方法、Login、Me 和 loginReq。settings、UpdateSetting 留到第 45 课。把后台 Register 改成接收 Handler，在 serve 中同步改成 `adminrouter.Register(r, adminhandler.NewHandler())`，导入别名 adminhandler 指向 studio/internal/handler/admin。
+
+合上代码说一遍，登录时谁校验密码，访问 me 时谁校验 token，谁把用户名放进响应？
+
 ## 这课在 dx111 的哪
 
 后台登录看 `pkg/ginmw/admin_auth.go`，不要看前台用户登录。中间件从 `Authorization: Bearer` 取出 token，解析失败就 `Abort`，响应仍走统一的失败 JSON。
@@ -32,8 +42,8 @@ token 字符串
 安装：
 
 ```powershell
-go get github.com/golang-jwt/jwt/v5@v5.2.1
-go get golang.org/x/crypto@v0.31.0
+go get github.com/golang-jwt/jwt/v5
+go get golang.org/x/crypto/bcrypt
 ```
 
 `internal/service/admin/auth.go`：
@@ -44,7 +54,7 @@ go get golang.org/x/crypto@v0.31.0
 
 `Sign` 和 `Parse` 的密钥由参数传入，不要在函数里读全局配置。单测就可以不加载 yaml。成品的 `auth_test.go` 覆盖三件事：正常解析、篡改后的字符串失败、过期失败。
 
-启动时如果 `jwt.secret` 短于 32 个字符，直接退出。example 里那条密钥刚好够长。
+在 serve 启动前检查本地 jwt.secret，使用独立生成的随机密钥，至少 32 字节。示例配置中的公开值仅用于说明格式。
 
 ## 3. 种子账号
 
@@ -77,22 +87,23 @@ go run ./cmd/server seed-admin
 go run ./cmd/server
 ```
 
-```powershell
-curl.exe http://127.0.0.1:18160/admin/api/me
-curl.exe -X POST http://127.0.0.1:18160/admin/api/login -H "Content-Type: application/json" -d "{\"username\":\"admin\",\"password\":\"admin123\"}"
-```
-
-第一条 `status` 为 0。第二条的 `data.token` 复制下来：
+另开 PowerShell 窗口执行以下请求。
 
 ```powershell
-curl.exe http://127.0.0.1:18160/admin/api/me -H "Authorization: Bearer 这里换成token"
+$base = 'http://127.0.0.1:18160'
+curl.exe -i "$base/admin/api/me"
+$body = @{username='admin'; password='admin123'} | ConvertTo-Json
+$login = Invoke-RestMethod "$base/admin/api/login" -Method Post -ContentType 'application/json' -Body $body
+if ($login.status -ne 1 -or !$login.data.token) { throw $login.msg }
+$headers = @{Authorization="Bearer $($login.data.token)"}
+Invoke-RestMethod "$base/admin/api/me" -Headers $headers | ConvertTo-Json
 ```
 
-应看到 `username` 为 `admin`。再把密码改错试一次，`msg` 不要出现「用户不存在」或「密码错误」这种能区分原因的句子。
+第一次应看到 HTTP 200、业务 status 为 0。最后一次应看到 `username` 为 `admin`。再把密码改错试一次，`msg` 不要出现「用户不存在」或「密码错误」这种能区分原因的句子。
 
 ## 作业
 
-`go test ./internal/service/admin`。然后把 `Parse` 里检查算法的那一行临时删掉，看测试还在不在。改回去。你要能说出删掉之后危险在哪里：调用方可以自己选一个不需要你的密钥的算法。
+保留算法校验。用测试密钥签发一枚 HS384 测试 token，断言仅接受 HS256 的 Parse 返回错误。运行 `go test ./internal/service/admin -count=1 -v`。解释签名错误、算法不符、过期三种失败的区别。
 
 ## 检查点
 
